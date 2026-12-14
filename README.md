@@ -19,9 +19,11 @@ The initial patch is an optional visual smoke test for HD SMTH 11.6.0 (version c
 ## Patches list
 
 <!-- PATCHES_START -->
+> **[v1.0.0-dev.1](https://github.com/ifiks-skrlls/ifiks-patches/releases/tag/v1.0.0-dev.1)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
-The patch list will be generated automatically after the first release.
-
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**HD SMTH**](PATCHES.md#hd-smth-comcolureappprivacygallery) | 1 | `experimental 11.6.0` | [`com.colure.app.privacygallery`](https://play.google.com/store/apps/details?id=com.colure.app.privacygallery) |
 <!-- PATCHES_END -->
 
 ## Development
