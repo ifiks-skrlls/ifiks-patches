@@ -10,17 +10,16 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "app.ifiks.patches"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
-        contact = "na"
-        website = "na"
+        name = "ifiks Patches"
+        description = "Independent patches for Android apps, compatible with Morphe."
+        source = "https://github.com/ifiks-skrlls/ifiks-patches"
+        author = "ifiks-skrlls"
+        contact = "https://github.com/ifiks-skrlls/ifiks-patches/issues"
+        website = "https://github.com/ifiks-skrlls/ifiks-patches"
         license = "GPLv3"
     }
 }
