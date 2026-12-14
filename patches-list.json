@@ -1,7 +1,53 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.2",
+  "version": "1.0.0-dev.3",
   "patches": [
+    {
+      "name": "Exclude folders",
+      "description": "Filters the visible folder list by absolute path. Does not hide, move or delete files. Recents and other views may still show media. Experimental.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.colure.app.privacygallery",
+          "name": "HD SMTH",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "11.6.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "excludedPaths",
+          "title": "Excluded folder paths",
+          "description": "Absolute Android paths separated by semicolons (or newlines). Example: /storage/emulated/0/Download; /storage/emulated/0/Pictures/Temp. Empty means no exclusions.",
+          "required": false,
+          "type": "kotlin.String",
+          "default": "",
+          "values": null
+        },
+        {
+          "key": "includeSubfolders",
+          "title": "Include subfolders",
+          "description": "Also exclude descendant folders. Turn off to exclude only exact paths.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        }
+      ]
+    },
     {
       "name": "Remove ads",
       "description": "Blocks the identified banner and fullscreen interstitial ad paths in HD SMTH 11.6.0. Experimental; does not change premium status.",

@@ -1,3 +1,9 @@
+## [1.0.0-dev.3](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-14)
+
+### ✨ New Features
+
+* exclude HD SMTH folders by path ([891bf73](https://github.com/ifiks-skrlls/ifiks-patches/commit/891bf7369a50e7472ed1da118838ae6b1ef88f6d))
+
 ## [1.0.0-dev.2](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-14)
 
 ### ✨ New Features
