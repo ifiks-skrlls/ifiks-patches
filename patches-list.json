@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.3",
+  "version": "1.0.0-dev.4",
   "patches": [
     {
       "name": "Exclude folders",
-      "description": "Filters the visible folder list by absolute path. Does not hide, move or delete files. Recents and other views may still show media. Experimental.",
+      "description": "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths in Morphe. Does not move or delete files. Recents may still show media. Experimental.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -31,7 +31,7 @@
         {
           "key": "excludedPaths",
           "title": "Excluded folder paths",
-          "description": "Absolute Android paths separated by semicolons (or newlines). Example: /storage/emulated/0/Download; /storage/emulated/0/Pictures/Temp. Empty means no exclusions.",
+          "description": "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes.",
           "required": false,
           "type": "kotlin.String",
           "default": "",

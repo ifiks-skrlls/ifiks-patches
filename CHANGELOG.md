@@ -1,3 +1,9 @@
+## [1.0.0-dev.4](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-15)
+
+### ✨ New Features
+
+* add dynamic folder exclusions to HD SMTH ([22c2604](https://github.com/ifiks-skrlls/ifiks-patches/commit/22c2604b7c272c7e57d6f0fdec9344e20e7c3592))
+
 ## [1.0.0-dev.3](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-14)
 
 ### ✨ New Features
