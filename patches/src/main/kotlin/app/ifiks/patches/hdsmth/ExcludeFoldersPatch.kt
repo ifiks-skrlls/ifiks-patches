@@ -24,19 +24,20 @@ private fun excludedPaths(raw: String): List<String> {
     require(raw.length <= 8192) { "Excluded paths: maximum 8192 characters" }
     val paths = raw.split(';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
     require(paths.size <= 32) { "Excluded paths: maximum 32 entries" }
-    return paths.flatMap { input ->
+    return paths.map { input ->
         require(input.startsWith('/') && input.none { it.isISOControl() }) { "Use absolute Android paths without control characters" }
         val path = input.split('/').filter { it.isNotEmpty() }.joinToString("/", prefix = "/")
         require(path != "/" && path.split('/').none { it == "." || it == ".." }) { "Root and relative path segments are not supported" }
         val alias = primaryStorageAliases.firstOrNull { path == it || path.startsWith("$it/") }
-        if (alias == null) listOf(path) else primaryStorageAliases.map { it + path.removePrefix(alias) }
-    }.distinct()
+        if (alias == null) path else "/storage/emulated/0" + path.removePrefix(alias)
+    }.distinct().sorted()
 }
 
 // Emit a quoted Smali string; user text can never introduce instructions or labels.
 private fun smaliString(value: String): String = buildString {
     append('"')
     for (c in value) when (c) {
+        '\n' -> append("\\n")
         '\\' -> append("\\\\")
         '"' -> append("\\\"")
         in ' '..'~' -> append(c)
@@ -45,50 +46,43 @@ private fun smaliString(value: String): String = buildString {
     append('"')
 }
 
-private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): String = buildString {
-    appendLine("if-eqz v3, :ifiks_done")
-    appendLine("invoke-virtual {v3}, Ljava/util/ArrayList;->iterator()Ljava/util/Iterator;")
-    appendLine("move-result-object v4")
-    appendLine(":ifiks_next")
-    appendLine("invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z")
-    appendLine("move-result v7")
-    appendLine("if-eqz v7, :ifiks_done")
-    appendLine("invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;")
-    appendLine("move-result-object v5")
-    appendLine("instance-of v7, v5, $FOLDER_TYPE")
-    appendLine("if-eqz v7, :ifiks_next")
-    appendLine("check-cast v5, $FOLDER_TYPE")
-    appendLine("iget-boolean v7, v5, $FOLDER_TYPE->visible:Z")
-    appendLine("if-eqz v7, :ifiks_next")
-    appendLine("invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;")
-    appendLine("move-result-object v5")
-    appendLine("if-eqz v5, :ifiks_next")
-    for (path in paths) {
-        appendLine("const-string/jumbo v6, ${smaliString(path)}")
-        appendLine("invoke-virtual {v5, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z")
-        appendLine("move-result v7")
-        appendLine("if-nez v7, :ifiks_remove")
-        if (recursive) {
-            // Slash boundary prevents /Pictures/Temp from matching /Pictures/Template.
-            appendLine("const-string/jumbo v6, ${smaliString("$path/")}")
-            appendLine("invoke-virtual {v5, v6}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z")
-            appendLine("move-result v7")
-            appendLine("if-nez v7, :ifiks_remove")
-        }
-    }
-    appendLine("goto/32 :ifiks_next")
-    appendLine(":ifiks_remove")
-    appendLine("invoke-interface {v4}, Ljava/util/Iterator;->remove()V")
-    appendLine("goto/32 :ifiks_next")
-    appendLine(":ifiks_done")
-    // Internal branch target, followed by the original null check and gallery processing.
-    appendLine("nop")
-}
+private const val EXT = "Lapp/ifiks/patches/extension/FolderExclusions;"
+
+private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): String = """
+    if-eqz v3, :ifiks_done
+    const-string/jumbo v6, ${smaliString(paths.joinToString("\n"))}
+    invoke-static {v8, v6}, $EXT->snapshot(Landroid/content/Context;Ljava/lang/String;)Ljava/util/Set;
+    move-result-object v6
+    invoke-virtual {v3}, Ljava/util/ArrayList;->iterator()Ljava/util/Iterator;
+    move-result-object v4
+    :ifiks_next
+    invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z
+    move-result v7
+    if-eqz v7, :ifiks_done
+    invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    move-result-object v5
+    instance-of v7, v5, $FOLDER_TYPE
+    if-eqz v7, :ifiks_next
+    check-cast v5, $FOLDER_TYPE
+    iget-boolean v7, v5, $FOLDER_TYPE->visible:Z
+    if-eqz v7, :ifiks_next
+    invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
+    move-result-object v5
+    if-eqz v5, :ifiks_next
+    const/4 v7, ${if (recursive) "0x1" else "0x0"}
+    invoke-static {v6, v5, v7}, $EXT->matches(Ljava/util/Set;Ljava/lang/String;Z)Z
+    move-result v7
+    if-eqz v7, :ifiks_next
+    invoke-interface {v4}, Ljava/util/Iterator;->remove()V
+    goto :ifiks_next
+    :ifiks_done
+    nop
+""".trimIndent()
 
 @Suppress("unused")
 val excludeFoldersPatch = patch(
     name = "Exclude folders",
-    description = "Filters the visible folder list by absolute path. Does not hide, move or delete files. Recents and other views may still show media. Experimental.",
+    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths in Morphe. Does not move or delete files. Recents may still show media. Experimental.",
     default = false
 ) {
     compatibleWith(
@@ -100,11 +94,13 @@ val excludeFoldersPatch = patch(
         )
     )
 
+    extendWith("extensions/extension.mpe")
+
     val pathsText by stringOption(
         key = "excludedPaths",
         default = "",
         title = "Excluded folder paths",
-        description = "Absolute Android paths separated by semicolons (or newlines). Example: /storage/emulated/0/Download; /storage/emulated/0/Pictures/Temp. Empty means no exclusions."
+        description = "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes."
     )
     val includeSubfolders by booleanOption(
         key = "includeSubfolders",
@@ -125,7 +121,7 @@ val excludeFoldersPatch = patch(
             }
         }
         val paths = excludedPaths(pathsText.orEmpty())
-        if (paths.isNotEmpty()) {
+        run {
             val owner = mutableClassDefBy("Lvr2;")
             val loader = owner.methods.single { method ->
                 method.name == "m0" && method.returnType == "Ljava/util/ArrayList;" &&
@@ -165,7 +161,61 @@ val excludeFoldersPatch = patch(
             val folder = mutableClassDefBy(FOLDER_TYPE)
             require(folder.methods.any { it.name == "getFolderPath" && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;" })
             require(folder.fields.any { it.name == "visible" && it.type == "Z" && (it.accessFlags and 1) != 0 })
+            val longClick = mutableClassDefBy("Lqg0;").methods.single { method ->
+                method.name == "onLongClick" && method.parameterTypes.map { it.toString() } == listOf("Landroid/view/View;") &&
+                    method.returnType == "Z" && method.implementation?.instructions?.any { instruction ->
+                        ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == "showFolderContextMenu: folder="
+                    } == true
+            }
+            val longImpl = requireNotNull(longClick.implementation)
+            val longInstructions = longImpl.instructions
+            fun isCall(index: Int, owner: String, name: String, registers: List<Int>): Boolean {
+                val ins = longInstructions[index]
+                val ref = (ins as? ReferenceInstruction)?.reference as? MethodReference ?: return false
+                val reg = ins as? FiveRegisterInstruction ?: return false
+                return ref.definingClass == owner && ref.name == name &&
+                    reg.registerCount == registers.size &&
+                    listOf(reg.registerC, reg.registerD, reg.registerE, reg.registerF, reg.registerG).take(reg.registerCount) == registers
+            }
+            // Original offsets 00cc/00ce/00d1: construct normal folder menu in v5,
+            // then test v0 (Folder). v14 is the Activity; v6-v9 are dead here.
+            require(longImpl.registerCount == 16 && longInstructions[97].opcode == Opcode.NEW_INSTANCE &&
+                isCall(98, "Ljava/util/ArrayList;", "<init>", listOf(5)) &&
+                isCall(99, FOLDER_TYPE, "isInternet", listOf(0))) { "Unexpected folder context menu layout" }
+            require(owner.fields.any { it.name == "W" && it.type == "Z" })
+            val menu = owner.methods.single { method ->
+                method.name == "onCreateOptionsMenu" && method.returnType == "Z" &&
+                    method.parameterTypes.map { it.toString() } == listOf("Landroid/view/Menu;")
+            }
+            require(menu.implementation?.registerCount == 6) { "Unexpected options menu layout" }
+            require(mutableClassDefBy("Lfn3;").methods.any { it.name == "<init>" &&
+                it.parameterTypes.map { type -> type.toString() } == listOf("Lab3;", "Ljava/lang/String;", "Ljava/lang/Runnable;") })
+            require(mutableClassDefBy("Le11;").fields.any { it.name == "bg" && it.type == "Le11;" })
+            require(mutableClassDefBy("Lcom/colure/app/privacygallery/FolderListActivity_;").methods.any {
+                it.name == "j0" && it.returnType == "V" && it.parameterTypes.isEmpty() && (it.accessFlags and 1) != 0
+            })
+
             caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true))
+            longClick.addInstructions(99, """
+                iget-boolean v7, v14, Lvr2;->W:Z
+                if-eqz v7, :ifiks_original_menu
+                iget-boolean v7, v0, $FOLDER_TYPE->visible:Z
+                if-eqz v7, :ifiks_original_menu
+                invoke-virtual {v0}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
+                move-result-object v6
+                invoke-static {v14, v6}, $EXT->exclusionAction(Landroid/app/Activity;Ljava/lang/String;)Ljava/lang/Runnable;
+                move-result-object v6
+                if-eqz v6, :ifiks_original_menu
+                sget-object v8, Le11;->bg:Le11;
+                invoke-static {v14}, $EXT->excludeLabel(Landroid/content/Context;)Ljava/lang/String;
+                move-result-object v9
+                new-instance v7, Lfn3;
+                invoke-direct {v7, v8, v9, v6}, Lfn3;-><init>(Lab3;Ljava/lang/String;Ljava/lang/Runnable;)V
+                invoke-virtual {v5, v7}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+                :ifiks_original_menu
+                nop
+            """.trimIndent())
+            menu.addInstructions(0, "invoke-static {p0, p1}, $EXT->addManagementMenu(Landroid/app/Activity;Landroid/view/Menu;)V")
         }
     }
 }
