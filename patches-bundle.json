@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T23:58:33",
-  "description": "## [1.0.0-dev.3](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-14)\n\n### ✨ New Features\n\n* exclude HD SMTH folders by path ([891bf73](https://github.com/ifiks-skrlls/ifiks-patches/commit/891bf7369a50e7472ed1da118838ae6b1ef88f6d))",
-  "download_url": "https://github.com/ifiks-skrlls/ifiks-patches/releases/download/v1.0.0-dev.3/patches-1.0.0-dev.3.mpp",
+  "created_at": "2026-12-15T00:30:59",
+  "description": "## [1.0.0-dev.4](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-15)\n\n### ✨ New Features\n\n* add dynamic folder exclusions to HD SMTH ([22c2604](https://github.com/ifiks-skrlls/ifiks-patches/commit/22c2604b7c272c7e57d6f0fdec9344e20e7c3592))",
+  "download_url": "https://github.com/ifiks-skrlls/ifiks-patches/releases/download/v1.0.0-dev.4/patches-1.0.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.3"
+  "version": "1.0.0-dev.4"
 }
