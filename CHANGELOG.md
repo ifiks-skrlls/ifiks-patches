@@ -1,3 +1,9 @@
+## [1.0.0-dev.5](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-23)
+
+### ✨ New Features
+
+* add excluded folder management to HD SMTH ([c1f3df9](https://github.com/ifiks-skrlls/ifiks-patches/commit/c1f3df96fa48a41fc8011c8d1d9a697f3431a05a))
+
 ## [1.0.0-dev.4](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-15)
 
 ### ✨ New Features
