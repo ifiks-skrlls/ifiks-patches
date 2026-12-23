@@ -49,17 +49,13 @@ private fun smaliString(value: String): String = buildString {
 
 private const val EXT = "Lapp/ifiks/patches/extension/FolderExclusions;"
 
-// maxFiles > 0 hides visible folders whose MediaStore count (Folder.fileCount) is greater than maxFiles.
-// The count is read in the same loader pass that builds the list, so no extra media scan is needed.
-private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, maxFiles: Int): String {
-    val countCheck = if (maxFiles > 0) """
-    iget v7, v5, $FOLDER_TYPE->fileCount:I
-    add-int/lit16 v7, v7, -$maxFiles
-    if-gtz v7, :ifiks_remove
-    """.trimIndent() else ""
+// The seed is the path list plus a "#counts=min,max" line. The app reads the counts from it and
+// applies them in hiddenByCount(Folder.fileCount); both come from the same loader pass.
+private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, minFiles: Int, maxFiles: Int): String {
+    val seed = paths.joinToString("\n") + "\n#counts=$minFiles,$maxFiles"
     return """
     if-eqz v3, :ifiks_done
-    const-string/jumbo v6, ${smaliString(paths.joinToString("\n"))}
+    const-string/jumbo v6, ${smaliString(seed)}
     const/4 v7, ${if (recursive) "0x1" else "0x0"}
     invoke-static {v8, v6, v7}, $EXT->snapshot(Landroid/content/Context;Ljava/lang/String;Z)Ljava/util/Set;
     move-result-object v6
@@ -76,7 +72,10 @@ private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, ma
     check-cast v5, $FOLDER_TYPE
     iget-boolean v7, v5, $FOLDER_TYPE->visible:Z
     if-eqz v7, :ifiks_next
-$countCheck
+    iget v7, v5, $FOLDER_TYPE->fileCount:I
+    invoke-static {v7}, $EXT->hiddenByCount(I)Z
+    move-result v7
+    if-nez v7, :ifiks_remove
     invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
     move-result-object v5
     if-eqz v5, :ifiks_next
@@ -94,7 +93,7 @@ $countCheck
 @Suppress("unused")
 val excludeFoldersPatch = patch(
     name = "Exclude folders",
-    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and optional maximum file count in Morphe. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
+    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and file count limits in Morphe; adjust file count limits in the app. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
     default = false
 ) {
     compatibleWith(
@@ -114,11 +113,17 @@ val excludeFoldersPatch = patch(
         title = "Excluded folder paths",
         description = "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes. Español: Importación inicial opcional: rutas absolutas de Android separadas por punto y coma o saltos de línea. Déjalo vacío para administrar las exclusiones solo desde la app. Las exclusiones existentes se conservan; una ruta restaurada no se vuelve a importar salvo que cambie la configuración inicial."
     )
+    val minFilesPerFolder by intOption(
+        key = "minFilesPerFolder",
+        default = 0,
+        title = "Hide folders with fewer files than",
+        description = "Initial value only: hide visible folders with fewer media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con menos archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks)."
+    )
     val maxFilesPerFolder by intOption(
         key = "maxFilesPerFolder",
         default = 0,
         title = "Hide folders with more files than",
-        description = "Hide visible folders that contain more than this many media files. 0 turns this filter off. Counts come from the gallery index, not from subfolders. Manual exclusions still apply. Range 0-32767. Español: Oculta carpetas visibles que tengan más archivos multimedia que este número. 0 desactiva el filtro. Los conteos vienen del índice de la galería, no de subcarpetas. Las exclusiones manuales siguen aplicando. Rango 0-32767."
+        description = "Initial value only: hide visible folders with more media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con más archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks)."
     )
     val includeSubfolders by booleanOption(
         key = "includeSubfolders",
@@ -139,8 +144,10 @@ val excludeFoldersPatch = patch(
             }
         }
         val paths = excludedPaths(pathsText.orEmpty())
+        val minFiles = minFilesPerFolder ?: 0
         val maxFiles = maxFilesPerFolder ?: 0
-        require(maxFiles in 0..32767) { "Max files per folder: use 0 (off) to 32767" }
+        require(minFiles in 0..32767 && maxFiles in 0..32767) { "File count limits: use 0 (off) to 32767" }
+        require(minFiles == 0 || maxFiles == 0 || minFiles <= maxFiles) { "File count minimum cannot be greater than maximum" }
         run {
             val owner = mutableClassDefBy("Lvr2;")
             val loader = owner.methods.single { method ->
@@ -216,7 +223,7 @@ val excludeFoldersPatch = patch(
                 it.name == "j0" && it.returnType == "V" && it.parameterTypes.isEmpty() && (it.accessFlags and 1) != 0
             })
 
-            caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true, maxFiles))
+            caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true, minFiles, maxFiles))
             longClick.addInstructions(99, """
                 iget-boolean v7, v14, Lvr2;->W:Z
                 if-eqz v7, :ifiks_original_menu

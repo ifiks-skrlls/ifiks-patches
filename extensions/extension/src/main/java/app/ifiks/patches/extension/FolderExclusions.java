@@ -6,7 +6,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.text.InputType;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +26,16 @@ public final class FolderExclusions {
     private static final String RULES = "rules";
     private static final String SEED = "last_imported_seed";
     private static final int MENU_ID = 0x1f1c0300;
+    private static final int COUNT_MENU_ID = 0x1f1c0301;
+    // File-count limits: 0 means off. Morphe values are only a seed, the app edits them later.
+    private static final String MIN_FILES = "min_files";
+    private static final String MAX_FILES = "max_files";
+    private static final String COUNT_SEED = "count_seed";
+    private static final String COUNT_PREFIX = "#counts=";
+    private static final int COUNT_LIMIT = 32767;
+    // Read from prefs by snapshot(), which the loader calls before every filter pass.
+    private static volatile int minFiles = 0;
+    private static volatile int maxFiles = 0;
     private FolderExclusions() {}
 
     private static SharedPreferences prefs(Context context) {
@@ -46,10 +58,20 @@ public final class FolderExclusions {
 
     // A Morphe configuration is an initial import, not a permanent filter. Restored
     // entries stay restored on app restarts and updates with the same seed.
+    // The seed ends with a "#counts=min,max" line from Morphe. It is kept out of the path seed,
+    // so adding it does not import the Morphe paths again.
     public static synchronized Set<String> snapshot(Context context, String seed, boolean recursive) {
         SharedPreferences prefs = prefs(context);
         Set<String> rules = read(prefs);
+        String pathSeed = seed;
+        String countSeed = "0,0";
+        int at = seed.lastIndexOf("\n" + COUNT_PREFIX);
+        if (at >= 0) {
+            pathSeed = seed.substring(0, at);
+            countSeed = seed.substring(at + 1 + COUNT_PREFIX.length());
+        }
         boolean changed = false;
+        SharedPreferences.Editor edit = prefs.edit();
         if (!prefs.contains(RULES)) {
             for (String stored : prefs.getStringSet(LEGACY_PATHS, Collections.<String>emptySet())) {
                 String path = FolderPathRules.normalize(stored);
@@ -57,15 +79,37 @@ public final class FolderExclusions {
             }
             changed = true;
         }
-        if (!seed.equals(prefs.getString(SEED, null))) {
-            for (String line : seed.split("\n")) {
+        if (!pathSeed.equals(prefs.getString(SEED, null))) {
+            for (String line : pathSeed.split("\n")) {
                 String path = FolderPathRules.normalize(line);
                 if (path != null) put(rules, path, recursive);
             }
             changed = true;
         }
-        if (changed) prefs.edit().putStringSet(RULES, new HashSet<>(rules)).putString(SEED, seed).apply();
+        if (changed) edit.putStringSet(RULES, new HashSet<>(rules)).putString(SEED, pathSeed);
+        if (!countSeed.equals(prefs.getString(COUNT_SEED, null))) {
+            String[] parts = countSeed.split(",");
+            edit.putInt(MIN_FILES, parseLimit(parts, 0)).putInt(MAX_FILES, parseLimit(parts, 1))
+                .putString(COUNT_SEED, countSeed);
+        }
+        edit.apply();
+        minFiles = prefs.getInt(MIN_FILES, 0);
+        maxFiles = prefs.getInt(MAX_FILES, 0);
         return rules;
+    }
+
+    private static int parseLimit(String[] parts, int index) {
+        try {
+            int value = Integer.parseInt(parts[index].trim());
+            return value >= 0 && value <= COUNT_LIMIT ? value : 0;
+        } catch (RuntimeException invalid) {
+            return 0;
+        }
+    }
+
+    // Called from the patched loader for each visible folder. count is Folder.fileCount.
+    public static boolean hiddenByCount(int count) {
+        return (minFiles > 0 && count < minFiles) || (maxFiles > 0 && count > maxFiles);
     }
 
     public static boolean matches(Set<String> rules, String path) {
@@ -151,6 +195,73 @@ public final class FolderExclusions {
         MenuItem item = menu.add(Menu.NONE, MENU_ID, Menu.NONE, manageLabel(activity));
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         item.setOnMenuItemClickListener(clicked -> { showManagement(activity); return true; });
+        MenuItem count = menu.add(Menu.NONE, COUNT_MENU_ID, Menu.NONE, countLabel(activity));
+        count.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        count.setOnMenuItemClickListener(clicked -> { showCountSettings(activity); return true; });
+    }
+
+    private static String countLabel(Context context) {
+        return text(context, "Filtro por archivos (ifiks)", "File count filter (ifiks)");
+    }
+
+    // Minimum and maximum media files per visible folder. 0 turns a limit off.
+    private static void showCountSettings(Activity activity) {
+        if (!active(activity)) return;
+        SharedPreferences prefs = prefs(activity);
+        EditText min = new EditText(activity);
+        min.setInputType(InputType.TYPE_CLASS_NUMBER);
+        min.setHint(text(activity, "Mínimo (0 = sin mínimo)", "Minimum (0 = no minimum)"));
+        min.setText(String.valueOf(prefs.getInt(MIN_FILES, 0)));
+        EditText max = new EditText(activity);
+        max.setInputType(InputType.TYPE_CLASS_NUMBER);
+        max.setHint(text(activity, "Máximo (0 = sin máximo)", "Maximum (0 = no maximum)"));
+        max.setText(String.valueOf(prefs.getInt(MAX_FILES, 0)));
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(min);
+        layout.addView(max);
+        new AlertDialog.Builder(activity)
+            .setTitle(countLabel(activity))
+            .setMessage(text(activity,
+                "Oculta carpetas con menos archivos que el mínimo o más que el máximo. Solo filtra la lista; no mueve ni borra archivos.",
+                "Hides folders with fewer files than the minimum or more than the maximum. Only filters the list; does not move or delete files."))
+            .setView(layout)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(text(activity, "Guardar", "Save"), (d, w) -> {
+                int lo = parseInput(min.getText().toString());
+                int hi = parseInput(max.getText().toString());
+                if (lo < 0 || hi < 0) {
+                    toast(activity, "Use números enteros entre 0 y " + COUNT_LIMIT + ".",
+                        "Use whole numbers from 0 to " + COUNT_LIMIT + ".");
+                    showCountSettings(activity);
+                    return;
+                }
+                if (lo > 0 && hi > 0 && lo > hi) {
+                    toast(activity, "El mínimo no puede ser mayor que el máximo.",
+                        "The minimum cannot be greater than the maximum.");
+                    showCountSettings(activity);
+                    return;
+                }
+                if (prefs.edit().putInt(MIN_FILES, lo).putInt(MAX_FILES, hi).commit()) {
+                    minFiles = lo;
+                    maxFiles = hi;
+                    refresh(activity);
+                } else {
+                    toast(activity, "No se pudo guardar el filtro.", "Could not save filter.");
+                }
+            }).show();
+    }
+
+    // Empty input means 0. Returns -1 for anything that is not a whole number in range.
+    private static int parseInput(String raw) {
+        String text = raw.trim();
+        if (text.isEmpty()) return 0;
+        try {
+            int value = Integer.parseInt(text);
+            return value >= 0 && value <= COUNT_LIMIT ? value : -1;
+        } catch (NumberFormatException invalid) {
+            return -1;
+        }
     }
 
     private static void showManagement(Activity activity) {
