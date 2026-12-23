@@ -51,7 +51,8 @@ private const val EXT = "Lapp/ifiks/patches/extension/FolderExclusions;"
 private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): String = """
     if-eqz v3, :ifiks_done
     const-string/jumbo v6, ${smaliString(paths.joinToString("\n"))}
-    invoke-static {v8, v6}, $EXT->snapshot(Landroid/content/Context;Ljava/lang/String;)Ljava/util/Set;
+    const/4 v7, ${if (recursive) "0x1" else "0x0"}
+    invoke-static {v8, v6, v7}, $EXT->snapshot(Landroid/content/Context;Ljava/lang/String;Z)Ljava/util/Set;
     move-result-object v6
     invoke-virtual {v3}, Ljava/util/ArrayList;->iterator()Ljava/util/Iterator;
     move-result-object v4
@@ -69,8 +70,7 @@ private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): S
     invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
     move-result-object v5
     if-eqz v5, :ifiks_next
-    const/4 v7, ${if (recursive) "0x1" else "0x0"}
-    invoke-static {v6, v5, v7}, $EXT->matches(Ljava/util/Set;Ljava/lang/String;Z)Z
+    invoke-static {v6, v5}, $EXT->matches(Ljava/util/Set;Ljava/lang/String;)Z
     move-result v7
     if-eqz v7, :ifiks_next
     invoke-interface {v4}, Ljava/util/Iterator;->remove()V
@@ -106,7 +106,7 @@ val excludeFoldersPatch = patch(
         key = "includeSubfolders",
         default = true,
         title = "Include subfolders",
-        description = "Also exclude descendant folders. Turn off to exclude only exact paths."
+        description = "Default for the initial paths above. Each exclusion can then be changed in the app (with or without subfolders)."
     )
 
     execute {
