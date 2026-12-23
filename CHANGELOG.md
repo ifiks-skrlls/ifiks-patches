@@ -1,3 +1,9 @@
+## [1.0.0-dev.8](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-23)
+
+### ✨ New Features
+
+* add in-app minimum and maximum file count filter ([0d329b3](https://github.com/ifiks-skrlls/ifiks-patches/commit/0d329b3558e605ac2e538cea324c1a531d78ed65))
+
 ## [1.0.0-dev.7](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-23)
 
 ### ✨ New Features

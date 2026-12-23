@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.7",
+  "version": "1.0.0-dev.8",
   "patches": [
     {
       "name": "Exclude folders",
-      "description": "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and optional maximum file count in Morphe. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
+      "description": "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and file count limits in Morphe; adjust file count limits in the app. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -38,9 +38,18 @@
           "values": null
         },
         {
+          "key": "minFilesPerFolder",
+          "title": "Hide folders with fewer files than",
+          "description": "Initial value only: hide visible folders with fewer media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con menos archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks).",
+          "required": false,
+          "type": "kotlin.Int",
+          "default": 0,
+          "values": null
+        },
+        {
           "key": "maxFilesPerFolder",
           "title": "Hide folders with more files than",
-          "description": "Hide visible folders that contain more than this many media files. 0 turns this filter off. Counts come from the gallery index, not from subfolders. Manual exclusions still apply. Range 0-32767. Español: Oculta carpetas visibles que tengan más archivos multimedia que este número. 0 desactiva el filtro. Los conteos vienen del índice de la galería, no de subcarpetas. Las exclusiones manuales siguen aplicando. Rango 0-32767.",
+          "description": "Initial value only: hide visible folders with more media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con más archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks).",
           "required": false,
           "type": "kotlin.Int",
           "default": 0,
