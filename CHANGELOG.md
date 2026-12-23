@@ -1,3 +1,9 @@
+## [1.0.0-dev.6](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-23)
+
+### ✨ New Features
+
+* add optional maximum file count filter for folders ([117d0ec](https://github.com/ifiks-skrlls/ifiks-patches/commit/117d0ec61d2e1c96ec81889f47873da0fc4b8762))
+
 ## [1.0.0-dev.5](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-23)
 
 ### ✨ New Features
