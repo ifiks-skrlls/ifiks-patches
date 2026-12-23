@@ -13,7 +13,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 @Suppress("unused")
 val removeAdsPatch = patch(
     name = "Remove ads",
-    description = "Blocks the identified banner and fullscreen interstitial ad paths in HD SMTH 11.6.0. Experimental; does not change premium status.",
+    description = "Blocks the identified banner and fullscreen interstitial ad paths in HD SMTH 11.6.0. Experimental; does not change premium status. Español: Bloquea las rutas identificadas de anuncios de banner y de pantalla completa en HD SMTH 11.6.0. Experimental; no cambia el estado premium.",
     default = false
 ) {
     compatibleWith(

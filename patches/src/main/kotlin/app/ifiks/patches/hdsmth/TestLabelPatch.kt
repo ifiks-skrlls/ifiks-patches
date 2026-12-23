@@ -18,7 +18,7 @@ private const val FOLDER_ACTIVITY = "$PACKAGE_NAME.FolderListActivity_"
 @Suppress("unused")
 val testLabelPatch = patch(
     name = "Test app label",
-    description = "Changes the app and folder activity labels for a visual patching test. Does not remove ads or filter folders.",
+    description = "Changes the app and folder activity labels for a visual patching test. Does not remove ads or filter folders. Español: Cambia las etiquetas de la app y de la carpeta para una prueba visual. No elimina anuncios ni filtra carpetas.",
     default = false
 ) {
     compatibleWith(

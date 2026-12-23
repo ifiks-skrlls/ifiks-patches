@@ -94,7 +94,7 @@ $countCheck
 @Suppress("unused")
 val excludeFoldersPatch = patch(
     name = "Exclude folders",
-    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and optional maximum file count in Morphe. Does not move or delete files. Recents may still show media. Experimental.",
+    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and optional maximum file count in Morphe. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
     default = false
 ) {
     compatibleWith(
@@ -112,19 +112,19 @@ val excludeFoldersPatch = patch(
         key = "excludedPaths",
         default = "",
         title = "Excluded folder paths",
-        description = "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes."
+        description = "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes. Español: Importación inicial opcional: rutas absolutas de Android separadas por punto y coma o saltos de línea. Déjalo vacío para administrar las exclusiones solo desde la app. Las exclusiones existentes se conservan; una ruta restaurada no se vuelve a importar salvo que cambie la configuración inicial."
     )
     val maxFilesPerFolder by intOption(
         key = "maxFilesPerFolder",
         default = 0,
         title = "Hide folders with more files than",
-        description = "Hide visible folders that contain more than this many media files. 0 turns this filter off. Counts come from the gallery index, not from subfolders. Manual exclusions still apply. Range 0-32767."
+        description = "Hide visible folders that contain more than this many media files. 0 turns this filter off. Counts come from the gallery index, not from subfolders. Manual exclusions still apply. Range 0-32767. Español: Oculta carpetas visibles que tengan más archivos multimedia que este número. 0 desactiva el filtro. Los conteos vienen del índice de la galería, no de subcarpetas. Las exclusiones manuales siguen aplicando. Rango 0-32767."
     )
     val includeSubfolders by booleanOption(
         key = "includeSubfolders",
         default = true,
         title = "Include subfolders",
-        description = "Default for the initial paths above. Each exclusion can then be changed in the app (with or without subfolders)."
+        description = "Default for the initial paths above. Each exclusion can then be changed in the app (with or without subfolders). Español: Valor predeterminado para las rutas iniciales de arriba. Luego, cada exclusión se puede cambiar en la app (con o sin subcarpetas)."
     )
 
     execute {
