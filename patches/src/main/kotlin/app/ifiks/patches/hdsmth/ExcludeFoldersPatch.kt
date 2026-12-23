@@ -5,6 +5,7 @@ import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
@@ -48,7 +49,15 @@ private fun smaliString(value: String): String = buildString {
 
 private const val EXT = "Lapp/ifiks/patches/extension/FolderExclusions;"
 
-private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): String = """
+// maxFiles > 0 hides visible folders whose MediaStore count (Folder.fileCount) is greater than maxFiles.
+// The count is read in the same loader pass that builds the list, so no extra media scan is needed.
+private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, maxFiles: Int): String {
+    val countCheck = if (maxFiles > 0) """
+    iget v7, v5, $FOLDER_TYPE->fileCount:I
+    add-int/lit16 v7, v7, -$maxFiles
+    if-gtz v7, :ifiks_remove
+    """.trimIndent() else ""
+    return """
     if-eqz v3, :ifiks_done
     const-string/jumbo v6, ${smaliString(paths.joinToString("\n"))}
     const/4 v7, ${if (recursive) "0x1" else "0x0"}
@@ -67,22 +76,25 @@ private fun folderFilterInstructions(paths: List<String>, recursive: Boolean): S
     check-cast v5, $FOLDER_TYPE
     iget-boolean v7, v5, $FOLDER_TYPE->visible:Z
     if-eqz v7, :ifiks_next
+$countCheck
     invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
     move-result-object v5
     if-eqz v5, :ifiks_next
     invoke-static {v6, v5}, $EXT->matches(Ljava/util/Set;Ljava/lang/String;)Z
     move-result v7
     if-eqz v7, :ifiks_next
+    :ifiks_remove
     invoke-interface {v4}, Ljava/util/Iterator;->remove()V
     goto :ifiks_next
     :ifiks_done
     nop
 """.trimIndent()
+}
 
 @Suppress("unused")
 val excludeFoldersPatch = patch(
     name = "Exclude folders",
-    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths in Morphe. Does not move or delete files. Recents may still show media. Experimental.",
+    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and optional maximum file count in Morphe. Does not move or delete files. Recents may still show media. Experimental.",
     default = false
 ) {
     compatibleWith(
@@ -101,6 +113,12 @@ val excludeFoldersPatch = patch(
         default = "",
         title = "Excluded folder paths",
         description = "Optional initial import: absolute Android paths separated by semicolons or newlines. Leave blank to manage exclusions entirely in the app. Existing exclusions are kept; a restored path is not reimported unless the initial configuration changes."
+    )
+    val maxFilesPerFolder by intOption(
+        key = "maxFilesPerFolder",
+        default = 0,
+        title = "Hide folders with more files than",
+        description = "Hide visible folders that contain more than this many media files. 0 turns this filter off. Counts come from the gallery index, not from subfolders. Manual exclusions still apply. Range 0-32767."
     )
     val includeSubfolders by booleanOption(
         key = "includeSubfolders",
@@ -121,6 +139,8 @@ val excludeFoldersPatch = patch(
             }
         }
         val paths = excludedPaths(pathsText.orEmpty())
+        val maxFiles = maxFilesPerFolder ?: 0
+        require(maxFiles in 0..32767) { "Max files per folder: use 0 (off) to 32767" }
         run {
             val owner = mutableClassDefBy("Lvr2;")
             val loader = owner.methods.single { method ->
@@ -161,6 +181,7 @@ val excludeFoldersPatch = patch(
             val folder = mutableClassDefBy(FOLDER_TYPE)
             require(folder.methods.any { it.name == "getFolderPath" && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;" })
             require(folder.fields.any { it.name == "visible" && it.type == "Z" && (it.accessFlags and 1) != 0 })
+            require(folder.fields.any { it.name == "fileCount" && it.type == "I" && (it.accessFlags and 1) != 0 })
             val longClick = mutableClassDefBy("Lqg0;").methods.single { method ->
                 method.name == "onLongClick" && method.parameterTypes.map { it.toString() } == listOf("Landroid/view/View;") &&
                     method.returnType == "Z" && method.implementation?.instructions?.any { instruction ->
@@ -195,7 +216,7 @@ val excludeFoldersPatch = patch(
                 it.name == "j0" && it.returnType == "V" && it.parameterTypes.isEmpty() && (it.accessFlags and 1) != 0
             })
 
-            caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true))
+            caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true, maxFiles))
             longClick.addInstructions(99, """
                 iget-boolean v7, v14, Lvr2;->W:Z
                 if-eqz v7, :ifiks_original_menu
