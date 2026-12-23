@@ -1,3 +1,9 @@
+## [1.0.0-dev.7](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-23)
+
+### ✨ New Features
+
+* add Spanish descriptions and option descriptions ([ed17f08](https://github.com/ifiks-skrlls/ifiks-patches/commit/ed17f08b4b9a6dc50136aa731ef55a433b140954))
+
 ## [1.0.0-dev.6](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-23)
 
 ### ✨ New Features
