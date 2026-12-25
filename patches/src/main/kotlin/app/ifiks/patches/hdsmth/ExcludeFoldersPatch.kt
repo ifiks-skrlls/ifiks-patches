@@ -49,10 +49,18 @@ private fun smaliString(value: String): String = buildString {
 
 private const val EXT = "Lapp/ifiks/patches/extension/FolderExclusions;"
 
-// The seed is the path list plus a "#counts=min,max" line. The app reads the counts from it and
-// applies them in hiddenByCount(Folder.fileCount); both come from the same loader pass.
-private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, minFiles: Int, maxFiles: Int): String {
-    val seed = paths.joinToString("\n") + "\n#counts=$minFiles,$maxFiles"
+// The seed is the path list plus "#sizes=min,max" (MB) and "#counts=min,max" lines. The app reads
+// the limits from it. Counts are applied in hiddenByCount(Folder.fileCount) and sizes in
+// hiddenBySize(Folder); both come from the same loader pass.
+private fun folderFilterInstructions(
+    paths: List<String>,
+    recursive: Boolean,
+    minFiles: Int,
+    maxFiles: Int,
+    minSizeMb: Int,
+    maxSizeMb: Int,
+): String {
+    val seed = paths.joinToString("\n") + "\n#sizes=$minSizeMb,$maxSizeMb" + "\n#counts=$minFiles,$maxFiles"
     return """
     if-eqz v3, :ifiks_done
     const-string/jumbo v6, ${smaliString(seed)}
@@ -76,6 +84,9 @@ private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, mi
     invoke-static {v7}, $EXT->hiddenByCount(I)Z
     move-result v7
     if-nez v7, :ifiks_remove
+    invoke-static {v5}, $EXT->hiddenBySize(Ljava/lang/Object;)Z
+    move-result v7
+    if-nez v7, :ifiks_remove
     invoke-virtual {v5}, $FOLDER_TYPE->getFolderPath()Ljava/lang/String;
     move-result-object v5
     if-eqz v5, :ifiks_next
@@ -93,7 +104,7 @@ private fun folderFilterInstructions(paths: List<String>, recursive: Boolean, mi
 @Suppress("unused")
 val excludeFoldersPatch = patch(
     name = "Exclude folders",
-    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and file count limits in Morphe; adjust file count limits in the app. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
+    description = "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths, file count and size limits in Morphe; adjust the file count and size limits in the app (size in MB or GB). Size uses the indexed media, not the physical folder size. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales, límites de archivos y de tamaño opcionales en Morphe; los límites de archivos y tamaño se ajustan en la app (tamaño en MB o GB). El tamaño usa los medios indexados, no el tamaño físico de la carpeta. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
     default = false
 ) {
     compatibleWith(
@@ -125,6 +136,18 @@ val excludeFoldersPatch = patch(
         title = "Hide folders with more files than",
         description = "Initial value only: hide visible folders with more media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con más archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks)."
     )
+    val minSizePerFolderMb by intOption(
+        key = "minSizePerFolderMb",
+        default = 0,
+        title = "Hide folders with less media than (MB)",
+        description = "Initial value only: hide visible folders whose indexed media adds up to less than this many MB (decimal: 1 MB = 1,000,000 bytes). 0 = off. Range 0-10000000. Change it later in the app under Filtro por tamaño (ifiks). Español: Valor inicial: oculta carpetas visibles cuyos medios indexados suman menos que estos MB (decimal: 1 MB = 1.000.000 bytes). 0 = desactivado. Rango 0-10000000. Cámbialo luego en la app, en Filtro por tamaño (ifiks)."
+    )
+    val maxSizePerFolderMb by intOption(
+        key = "maxSizePerFolderMb",
+        default = 0,
+        title = "Hide folders with more media than (MB)",
+        description = "Initial value only: hide visible folders whose indexed media adds up to more than this many MB (decimal: 1 MB = 1,000,000 bytes). 0 = off. Range 0-10000000. Change it later in the app under Filtro por tamaño (ifiks). Español: Valor inicial: oculta carpetas visibles cuyos medios indexados suman más que estos MB (decimal: 1 MB = 1.000.000 bytes). 0 = desactivado. Rango 0-10000000. Cámbialo luego en la app, en Filtro por tamaño (ifiks)."
+    )
     val includeSubfolders by booleanOption(
         key = "includeSubfolders",
         default = true,
@@ -148,6 +171,10 @@ val excludeFoldersPatch = patch(
         val maxFiles = maxFilesPerFolder ?: 0
         require(minFiles in 0..32767 && maxFiles in 0..32767) { "File count limits: use 0 (off) to 32767" }
         require(minFiles == 0 || maxFiles == 0 || minFiles <= maxFiles) { "File count minimum cannot be greater than maximum" }
+        val minSizeMb = minSizePerFolderMb ?: 0
+        val maxSizeMb = maxSizePerFolderMb ?: 0
+        require(minSizeMb in 0..10_000_000 && maxSizeMb in 0..10_000_000) { "Size limits: use 0 (off) to 10000000 MB" }
+        require(minSizeMb == 0 || maxSizeMb == 0 || minSizeMb <= maxSizeMb) { "Size minimum cannot be greater than maximum" }
         run {
             val owner = mutableClassDefBy("Lvr2;")
             val loader = owner.methods.single { method ->
@@ -189,6 +216,11 @@ val excludeFoldersPatch = patch(
             require(folder.methods.any { it.name == "getFolderPath" && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;" })
             require(folder.fields.any { it.name == "visible" && it.type == "Z" && (it.accessFlags and 1) != 0 })
             require(folder.fields.any { it.name == "fileCount" && it.type == "I" && (it.accessFlags and 1) != 0 })
+            // Size filter reads these by reflection in the extension; the names are checked here.
+            require(folder.fields.any { it.name == "mediaFiles" && (it.accessFlags and 8) == 0 })
+            require(mutableClassDefBy("Lcom/colure/app/privacygallery/model/MediaFile;").fields.any {
+                it.name == "fileSize" && it.type == "J" && (it.accessFlags and 8) == 0
+            })
             val longClick = mutableClassDefBy("Lqg0;").methods.single { method ->
                 method.name == "onLongClick" && method.parameterTypes.map { it.toString() } == listOf("Landroid/view/View;") &&
                     method.returnType == "Z" && method.implementation?.instructions?.any { instruction ->
@@ -223,7 +255,10 @@ val excludeFoldersPatch = patch(
                 it.name == "j0" && it.returnType == "V" && it.parameterTypes.isEmpty() && (it.accessFlags and 1) != 0
             })
 
-            caller.addInstructions(callIndex + 2, folderFilterInstructions(paths, includeSubfolders == true, minFiles, maxFiles))
+            caller.addInstructions(
+                callIndex + 2,
+                folderFilterInstructions(paths, includeSubfolders == true, minFiles, maxFiles, minSizeMb, maxSizeMb),
+            )
             longClick.addInstructions(99, """
                 iget-boolean v7, v14, Lvr2;->W:Z
                 if-eqz v7, :ifiks_original_menu

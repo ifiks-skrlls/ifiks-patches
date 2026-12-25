@@ -10,12 +10,16 @@ import android.text.InputType;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** Own isolated preference file; never changes the host vault, database or media. */
@@ -33,9 +37,26 @@ public final class FolderExclusions {
     private static final String COUNT_SEED = "count_seed";
     private static final String COUNT_PREFIX = "#counts=";
     private static final int COUNT_LIMIT = 32767;
+    // Size limits are stored in bytes, using decimal units (1 MB = 1,000,000 bytes).
+    // Morphe gives them in MB; the app accepts MB or GB.
+    private static final int SIZE_MENU_ID = 0x1f1c0302;
+    private static final String MIN_BYTES = "min_bytes";
+    private static final String MAX_BYTES = "max_bytes";
+    private static final String SIZE_SEED = "size_seed";
+    private static final String SIZE_PREFIX = "#sizes=";
+    private static final long MB = 1000L * 1000L;
+    private static final long GB = 1000L * MB;
+    private static final int SIZE_LIMIT_MB = 10_000_000; // 10 TB
+    private static final String MEDIA_FILES = "mediaFiles";
+    private static final String FILE_SIZE = "fileSize";
     // Read from prefs by snapshot(), which the loader calls before every filter pass.
     private static volatile int minFiles = 0;
     private static volatile int maxFiles = 0;
+    private static volatile long minBytes = 0;
+    private static volatile long maxBytes = 0;
+    // Cached after the first lookup; reflection reads only this app's own host classes.
+    private static volatile Field mediaFilesField;
+    private static volatile Field fileSizeField;
     private FolderExclusions() {}
 
     private static SharedPreferences prefs(Context context) {
@@ -63,13 +84,21 @@ public final class FolderExclusions {
     public static synchronized Set<String> snapshot(Context context, String seed, boolean recursive) {
         SharedPreferences prefs = prefs(context);
         Set<String> rules = read(prefs);
-        String pathSeed = seed;
+        // Lines starting with "#" are limits from Morphe; every other line is a path.
+        List<String> pathLines = new ArrayList<>();
         String countSeed = "0,0";
-        int at = seed.lastIndexOf("\n" + COUNT_PREFIX);
-        if (at >= 0) {
-            pathSeed = seed.substring(0, at);
-            countSeed = seed.substring(at + 1 + COUNT_PREFIX.length());
+        String sizeSeed = "0,0";
+        for (String line : seed.split("\n", -1)) {
+            if (line.startsWith(COUNT_PREFIX)) countSeed = line.substring(COUNT_PREFIX.length());
+            else if (line.startsWith(SIZE_PREFIX)) sizeSeed = line.substring(SIZE_PREFIX.length());
+            else pathLines.add(line);
         }
+        StringBuilder joined = new StringBuilder();
+        for (int i = 0; i < pathLines.size(); i++) {
+            if (i > 0) joined.append('\n');
+            joined.append(pathLines.get(i));
+        }
+        String pathSeed = joined.toString();
         boolean changed = false;
         SharedPreferences.Editor edit = prefs.edit();
         if (!prefs.contains(RULES)) {
@@ -89,19 +118,28 @@ public final class FolderExclusions {
         if (changed) edit.putStringSet(RULES, new HashSet<>(rules)).putString(SEED, pathSeed);
         if (!countSeed.equals(prefs.getString(COUNT_SEED, null))) {
             String[] parts = countSeed.split(",");
-            edit.putInt(MIN_FILES, parseLimit(parts, 0)).putInt(MAX_FILES, parseLimit(parts, 1))
+            edit.putInt(MIN_FILES, parseLimit(parts, 0, COUNT_LIMIT)).putInt(MAX_FILES, parseLimit(parts, 1, COUNT_LIMIT))
                 .putString(COUNT_SEED, countSeed);
+        }
+        if (!sizeSeed.equals(prefs.getString(SIZE_SEED, null))) {
+            String[] parts = sizeSeed.split(",");
+            edit.putLong(MIN_BYTES, parseLimit(parts, 0, SIZE_LIMIT_MB) * MB)
+                .putLong(MAX_BYTES, parseLimit(parts, 1, SIZE_LIMIT_MB) * MB)
+                .putString(SIZE_SEED, sizeSeed);
         }
         edit.apply();
         minFiles = prefs.getInt(MIN_FILES, 0);
         maxFiles = prefs.getInt(MAX_FILES, 0);
+        minBytes = prefs.getLong(MIN_BYTES, 0);
+        maxBytes = prefs.getLong(MAX_BYTES, 0);
         return rules;
     }
 
-    private static int parseLimit(String[] parts, int index) {
+    // Parses one Morphe limit. Out-of-range values are treated as off (0).
+    private static int parseLimit(String[] parts, int index, int limit) {
         try {
             int value = Integer.parseInt(parts[index].trim());
-            return value >= 0 && value <= COUNT_LIMIT ? value : 0;
+            return value >= 0 && value <= limit ? value : 0;
         } catch (RuntimeException invalid) {
             return 0;
         }
@@ -110,6 +148,47 @@ public final class FolderExclusions {
     // Called from the patched loader for each visible folder. count is Folder.fileCount.
     public static boolean hiddenByCount(int count) {
         return (minFiles > 0 && count < minFiles) || (maxFiles > 0 && count > maxFiles);
+    }
+
+    // Called from the patched loader for each visible folder. folder is the Folder object.
+    // Uses the media already attached to the folder, so it adds no file system scan.
+    // Unknown sizes (no media list, or an unreadable field) never hide a folder.
+    public static boolean hiddenBySize(Object folder) {
+        long min = minBytes;
+        long max = maxBytes;
+        if (min <= 0 && max <= 0) return false;
+        long total = indexedBytes(folder);
+        if (total < 0) return false;
+        return (min > 0 && total < min) || (max > 0 && total > max);
+    }
+
+    // Sum of MediaFile.fileSize for the folder's media, or -1 when it is unknown.
+    // This is the indexed media size, not the physical size of the folder on disk.
+    private static long indexedBytes(Object folder) {
+        try {
+            Field listField = mediaFilesField;
+            if (listField == null) {
+                listField = folder.getClass().getDeclaredField(MEDIA_FILES);
+                listField.setAccessible(true);
+                mediaFilesField = listField;
+            }
+            Object list = listField.get(folder);
+            if (!(list instanceof Collection) || ((Collection<?>) list).isEmpty()) return -1;
+            long total = 0;
+            for (Object media : (Collection<?>) list) {
+                if (media == null) continue;
+                Field sizeField = fileSizeField;
+                if (sizeField == null) {
+                    sizeField = media.getClass().getDeclaredField(FILE_SIZE);
+                    sizeField.setAccessible(true);
+                    fileSizeField = sizeField;
+                }
+                total += sizeField.getLong(media);
+            }
+            return total;
+        } catch (ReflectiveOperationException | RuntimeException unknown) {
+            return -1;
+        }
     }
 
     public static boolean matches(Set<String> rules, String path) {
@@ -198,6 +277,90 @@ public final class FolderExclusions {
         MenuItem count = menu.add(Menu.NONE, COUNT_MENU_ID, Menu.NONE, countLabel(activity));
         count.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         count.setOnMenuItemClickListener(clicked -> { showCountSettings(activity); return true; });
+        MenuItem size = menu.add(Menu.NONE, SIZE_MENU_ID, Menu.NONE, sizeLabel(activity));
+        size.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        size.setOnMenuItemClickListener(clicked -> { showSizeSettings(activity); return true; });
+    }
+
+    private static String sizeLabel(Context context) {
+        return text(context, "Filtro por tamaño (ifiks)", "Size filter (ifiks)");
+    }
+
+    // Minimum and maximum indexed media size per visible folder. Empty or 0 turns a limit off.
+    private static void showSizeSettings(Activity activity) {
+        if (!active(activity)) return;
+        SharedPreferences prefs = prefs(activity);
+        EditText min = new EditText(activity);
+        min.setInputType(InputType.TYPE_CLASS_TEXT);
+        min.setHint(text(activity, "Mínimo, p. ej. 50 MB o 1 GB (vacío = sin mínimo)",
+            "Minimum, e.g. 50 MB or 1 GB (empty = no minimum)"));
+        min.setText(sizeInput(prefs.getLong(MIN_BYTES, 0)));
+        EditText max = new EditText(activity);
+        max.setInputType(InputType.TYPE_CLASS_TEXT);
+        max.setHint(text(activity, "Máximo, p. ej. 2 GB (vacío = sin máximo)",
+            "Maximum, e.g. 2 GB (empty = no maximum)"));
+        max.setText(sizeInput(prefs.getLong(MAX_BYTES, 0)));
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(min);
+        layout.addView(max);
+        new AlertDialog.Builder(activity)
+            .setTitle(sizeLabel(activity))
+            .setMessage(text(activity,
+                "Suma el tamaño de los archivos indexados de cada carpeta visible, no el tamaño físico de la carpeta. Sin unidad se usan MB; también se admiten GB (1 GB = 1000 MB). Solo filtra la lista; no mueve ni borra archivos.",
+                "Adds up the size of the indexed media in each visible folder, not the physical size of the folder. Without a unit, MB is used; GB is also accepted (1 GB = 1000 MB). Only filters the list; does not move or delete files."))
+            .setView(layout)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(text(activity, "Guardar", "Save"), (d, w) -> {
+                long lo = parseSize(min.getText().toString());
+                long hi = parseSize(max.getText().toString());
+                if (lo < 0 || hi < 0) {
+                    toast(activity, "Use un número con MB o GB, por ejemplo 50 MB o 1.5 GB.",
+                        "Use a number with MB or GB, for example 50 MB or 1.5 GB.");
+                    showSizeSettings(activity);
+                    return;
+                }
+                if (lo > 0 && hi > 0 && lo > hi) {
+                    toast(activity, "El mínimo no puede ser mayor que el máximo.",
+                        "The minimum cannot be greater than the maximum.");
+                    showSizeSettings(activity);
+                    return;
+                }
+                if (prefs.edit().putLong(MIN_BYTES, lo).putLong(MAX_BYTES, hi).commit()) {
+                    minBytes = lo;
+                    maxBytes = hi;
+                    refresh(activity);
+                } else {
+                    toast(activity, "No se pudo guardar el filtro.", "Could not save filter.");
+                }
+            }).show();
+    }
+
+    // Shows a stored byte limit in the input: "0" is empty, otherwise GB or MB as stored.
+    private static String sizeInput(long bytes) {
+        if (bytes <= 0) return "";
+        if (bytes % GB == 0) return (bytes / GB) + " GB";
+        return (bytes / MB) + " MB";
+    }
+
+    // Empty means 0 (off). Accepts "500", "500 MB", "1.5 GB" (decimal). Returns -1 when invalid.
+    private static long parseSize(String raw) {
+        String text = raw.trim().toUpperCase(Locale.ROOT).replace(',', '.');
+        if (text.isEmpty()) return 0;
+        long unit = MB;
+        if (text.endsWith("GB")) {
+            unit = GB;
+            text = text.substring(0, text.length() - 2).trim();
+        } else if (text.endsWith("MB")) {
+            text = text.substring(0, text.length() - 2).trim();
+        }
+        try {
+            BigDecimal bytes = new BigDecimal(text).multiply(BigDecimal.valueOf(unit)).setScale(0, RoundingMode.HALF_UP);
+            if (bytes.signum() < 0 || bytes.compareTo(BigDecimal.valueOf(SIZE_LIMIT_MB * MB)) > 0) return -1;
+            return bytes.longValue();
+        } catch (NumberFormatException invalid) {
+            return -1;
+        }
     }
 
     private static String countLabel(Context context) {
