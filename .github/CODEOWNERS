@@ -1,0 +1,4 @@
+# Owners of this repository. Changes to the GitHub configuration and workflows need their review
+# once branch protection requires review from code owners.
+*                    @ifiks-skrlls
+/.github/            @ifiks-skrlls
