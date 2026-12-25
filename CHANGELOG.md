@@ -1,3 +1,9 @@
+## [1.0.0-dev.9](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-25)
+
+### ✨ New Features
+
+* add size filter for folders in MB or GB ([c2f9d56](https://github.com/ifiks-skrlls/ifiks-patches/commit/c2f9d567bb6c66db5152e43717e9c7d38e979e67))
+
 ## [1.0.0-dev.8](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-23)
 
 ### ✨ New Features

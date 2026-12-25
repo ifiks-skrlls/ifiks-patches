@@ -19,7 +19,7 @@ The initial patch is an optional visual smoke test for HD SMTH 11.6.0 (version c
 ## Patches list
 
 <!-- PATCHES_START -->
-> **[v1.0.0-dev.8](https://github.com/ifiks-skrlls/ifiks-patches/releases/tag/v1.0.0-dev.8)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**3 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0-dev.9](https://github.com/ifiks-skrlls/ifiks-patches/releases/tag/v1.0.0-dev.9)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**3 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|

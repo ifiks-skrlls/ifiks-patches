@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.8",
+  "version": "1.0.0-dev.9",
   "patches": [
     {
       "name": "Exclude folders",
-      "description": "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths and file count limits in Morphe; adjust file count limits in the app. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales y límite máximo de archivos opcionales en Morphe. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
+      "description": "Exclude visible folders by long press; restore from the Excluded folders menu. Optional initial paths, file count and size limits in Morphe; adjust the file count and size limits in the app (size in MB or GB). Size uses the indexed media, not the physical folder size. Does not move or delete files. Recents may still show media. Experimental. Español: Excluye carpetas visibles con una pulsación larga; se restauran desde el menú de carpetas excluidas. Rutas iniciales, límites de archivos y de tamaño opcionales en Morphe; los límites de archivos y tamaño se ajustan en la app (tamaño en MB o GB). El tamaño usa los medios indexados, no el tamaño físico de la carpeta. No mueve ni elimina archivos. Recientes puede seguir mostrando medios. Experimental.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -50,6 +50,24 @@
           "key": "maxFilesPerFolder",
           "title": "Hide folders with more files than",
           "description": "Initial value only: hide visible folders with more media files than this. 0 = off. Range 0-32767. Change it later in the app under Filtro por archivos (ifiks). Español: Valor inicial: oculta carpetas visibles con más archivos multimedia que este número. 0 = desactivado. Rango 0-32767. Cámbialo luego en la app, en Filtro por archivos (ifiks).",
+          "required": false,
+          "type": "kotlin.Int",
+          "default": 0,
+          "values": null
+        },
+        {
+          "key": "minSizePerFolderMb",
+          "title": "Hide folders with less media than (MB)",
+          "description": "Initial value only: hide visible folders whose indexed media adds up to less than this many MB (decimal: 1 MB = 1,000,000 bytes). 0 = off. Range 0-10000000. Change it later in the app under Filtro por tamaño (ifiks). Español: Valor inicial: oculta carpetas visibles cuyos medios indexados suman menos que estos MB (decimal: 1 MB = 1.000.000 bytes). 0 = desactivado. Rango 0-10000000. Cámbialo luego en la app, en Filtro por tamaño (ifiks).",
+          "required": false,
+          "type": "kotlin.Int",
+          "default": 0,
+          "values": null
+        },
+        {
+          "key": "maxSizePerFolderMb",
+          "title": "Hide folders with more media than (MB)",
+          "description": "Initial value only: hide visible folders whose indexed media adds up to more than this many MB (decimal: 1 MB = 1,000,000 bytes). 0 = off. Range 0-10000000. Change it later in the app under Filtro por tamaño (ifiks). Español: Valor inicial: oculta carpetas visibles cuyos medios indexados suman más que estos MB (decimal: 1 MB = 1.000.000 bytes). 0 = desactivado. Rango 0-10000000. Cámbialo luego en la app, en Filtro por tamaño (ifiks).",
           "required": false,
           "type": "kotlin.Int",
           "default": 0,
