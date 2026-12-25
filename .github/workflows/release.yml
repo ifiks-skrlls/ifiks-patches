@@ -41,7 +41,9 @@ jobs:
         id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+          # The signing key is given only on the release branches. This workflow also runs on every
+          # other branch, and code on those branches must not be able to read the key.
+          MORPHE_SIGNING_KEY: ${{ (github.ref_name == 'main' || github.ref_name == 'dev') && secrets.MORPHE_SIGNING_KEY || '' }}
 
       - name: Attest
         if: steps.release.outputs.new_release_published == 'true'
