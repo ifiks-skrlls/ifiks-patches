@@ -1,3 +1,9 @@
+## [1.0.0-dev.10](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-28)
+
+### ✨ New Features
+
+* add ifiks settings hub for filters and exclusions ([ecfc11d](https://github.com/ifiks-skrlls/ifiks-patches/commit/ecfc11def37040ac9d43c7800661e6b531159d38))
+
 ## [1.0.0-dev.9](https://github.com/ifiks-skrlls/ifiks-patches/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-25)
 
 ### ✨ New Features
