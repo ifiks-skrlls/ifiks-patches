@@ -30,7 +30,7 @@ public final class FolderExclusions {
     private static final String RULES = "rules";
     private static final String SEED = "last_imported_seed";
     private static final int MENU_ID = 0x1f1c0300;
-    private static final int COUNT_MENU_ID = 0x1f1c0301;
+    private static final int SETTINGS_MENU_ID = 0x1f1c0303;
     // File-count limits: 0 means off. Morphe values are only a seed, the app edits them later.
     private static final String MIN_FILES = "min_files";
     private static final String MAX_FILES = "max_files";
@@ -39,7 +39,6 @@ public final class FolderExclusions {
     private static final int COUNT_LIMIT = 32767;
     // Size limits are stored in bytes, using decimal units (1 MB = 1,000,000 bytes).
     // Morphe gives them in MB; the app accepts MB or GB.
-    private static final int SIZE_MENU_ID = 0x1f1c0302;
     private static final String MIN_BYTES = "min_bytes";
     private static final String MAX_BYTES = "max_bytes";
     private static final String SIZE_SEED = "size_seed";
@@ -274,12 +273,48 @@ public final class FolderExclusions {
         MenuItem item = menu.add(Menu.NONE, MENU_ID, Menu.NONE, manageLabel(activity));
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         item.setOnMenuItemClickListener(clicked -> { showManagement(activity); return true; });
-        MenuItem count = menu.add(Menu.NONE, COUNT_MENU_ID, Menu.NONE, countLabel(activity));
-        count.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-        count.setOnMenuItemClickListener(clicked -> { showCountSettings(activity); return true; });
-        MenuItem size = menu.add(Menu.NONE, SIZE_MENU_ID, Menu.NONE, sizeLabel(activity));
-        size.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-        size.setOnMenuItemClickListener(clicked -> { showSizeSettings(activity); return true; });
+        MenuItem settings = menu.add(Menu.NONE, SETTINGS_MENU_ID, Menu.NONE, settingsLabel(activity));
+        settings.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        settings.setOnMenuItemClickListener(clicked -> { showSettingsHub(activity); return true; });
+    }
+
+    private static String settingsLabel(Context context) {
+        return text(context, "Ajustes (ifiks)", "Settings (ifiks)");
+    }
+
+    // One place for everything ifiks adds to the gallery: the two filters and the excluded list.
+    private static void showSettingsHub(Activity activity) {
+        if (!active(activity)) return;
+        SharedPreferences prefs = prefs(activity);
+        String[] items = {
+            countLabel(activity) + "\n" + countSummary(activity, prefs),
+            sizeLabel(activity) + "\n" + sizeSummary(activity, prefs),
+            manageLabel(activity) + "\n" + text(activity,
+                "Ver y restaurar carpetas excluidas", "View and restore excluded folders"),
+        };
+        new AlertDialog.Builder(activity)
+            .setTitle(settingsLabel(activity))
+            .setItems(items, (dialog, index) -> {
+                if (index == 0) showCountSettings(activity);
+                else if (index == 1) showSizeSettings(activity);
+                else showManagement(activity);
+            })
+            .setNegativeButton(text(activity, "Cerrar", "Close"), null)
+            .show();
+    }
+
+    private static String countSummary(Context context, SharedPreferences prefs) {
+        int lo = prefs.getInt(MIN_FILES, 0);
+        int hi = prefs.getInt(MAX_FILES, 0);
+        return text(context, "Mínimo: " + (lo == 0 ? "sin límite" : lo) + " · Máximo: " + (hi == 0 ? "sin límite" : hi),
+            "Minimum: " + (lo == 0 ? "no limit" : lo) + " · Maximum: " + (hi == 0 ? "no limit" : hi));
+    }
+
+    private static String sizeSummary(Context context, SharedPreferences prefs) {
+        long lo = prefs.getLong(MIN_BYTES, 0);
+        long hi = prefs.getLong(MAX_BYTES, 0);
+        return text(context, "Mínimo: " + (lo <= 0 ? "sin límite" : sizeInput(lo)) + " · Máximo: " + (hi <= 0 ? "sin límite" : sizeInput(hi)),
+            "Minimum: " + (lo <= 0 ? "no limit" : sizeInput(lo)) + " · Maximum: " + (hi <= 0 ? "no limit" : sizeInput(hi)));
     }
 
     private static String sizeLabel(Context context) {
