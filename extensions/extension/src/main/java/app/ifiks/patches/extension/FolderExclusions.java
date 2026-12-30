@@ -119,14 +119,17 @@ public final class FolderExclusions {
             String[] parts = countSeed.split(",");
             edit.putInt(MIN_FILES, parseLimit(parts, 0, COUNT_LIMIT)).putInt(MAX_FILES, parseLimit(parts, 1, COUNT_LIMIT))
                 .putString(COUNT_SEED, countSeed);
+            changed = true;
         }
         if (!sizeSeed.equals(prefs.getString(SIZE_SEED, null))) {
             String[] parts = sizeSeed.split(",");
             edit.putLong(MIN_BYTES, parseLimit(parts, 0, SIZE_LIMIT_MB) * MB)
                 .putLong(MAX_BYTES, parseLimit(parts, 1, SIZE_LIMIT_MB) * MB)
                 .putString(SIZE_SEED, sizeSeed);
+            changed = true;
         }
-        edit.apply();
+        // Most loader passes change nothing; skipping the write keeps them off the disk path.
+        if (changed) edit.apply();
         minFiles = prefs.getInt(MIN_FILES, 0);
         maxFiles = prefs.getInt(MAX_FILES, 0);
         minBytes = prefs.getLong(MIN_BYTES, 0);
@@ -152,42 +155,52 @@ public final class FolderExclusions {
     // Called from the patched loader for each visible folder. folder is the Folder object.
     // Uses the media already attached to the folder, so it adds no file system scan.
     // Unknown sizes (no media list, or an unreadable field) never hide a folder.
+    // Stops summing as soon as the answer is known: above the maximum, or at/above the minimum
+    // when no maximum is set. Large folders therefore cost far fewer reflective reads.
     public static boolean hiddenBySize(Object folder) {
         long min = minBytes;
         long max = maxBytes;
         if (min <= 0 && max <= 0) return false;
-        long total = indexedBytes(folder);
-        if (total < 0) return false;
-        return (min > 0 && total < min) || (max > 0 && total > max);
+        try {
+            Collection<?> media = indexedMedia(folder);
+            // No media list, or an empty one, means the size is unknown: never hide.
+            if (media == null || media.isEmpty()) return false;
+            long total = 0;
+            for (Object item : media) {
+                if (item == null) continue;
+                total += fileSize(item);
+                if (max > 0 && total > max) return true;
+                if (min > 0 && total >= min && max <= 0) return false;
+            }
+            return min > 0 && total < min;
+        } catch (ReflectiveOperationException | RuntimeException unknown) {
+            return false;
+        }
     }
 
-    // Sum of MediaFile.fileSize for the folder's media, or -1 when it is unknown.
-    // This is the indexed media size, not the physical size of the folder on disk.
-    private static long indexedBytes(Object folder) {
-        try {
-            Field listField = mediaFilesField;
-            if (listField == null) {
-                listField = folder.getClass().getDeclaredField(MEDIA_FILES);
-                listField.setAccessible(true);
-                mediaFilesField = listField;
-            }
-            Object list = listField.get(folder);
-            if (!(list instanceof Collection) || ((Collection<?>) list).isEmpty()) return -1;
-            long total = 0;
-            for (Object media : (Collection<?>) list) {
-                if (media == null) continue;
-                Field sizeField = fileSizeField;
-                if (sizeField == null) {
-                    sizeField = media.getClass().getDeclaredField(FILE_SIZE);
-                    sizeField.setAccessible(true);
-                    fileSizeField = sizeField;
-                }
-                total += sizeField.getLong(media);
-            }
-            return total;
-        } catch (ReflectiveOperationException | RuntimeException unknown) {
-            return -1;
+    // The folder's media list, or null when it cannot be read. This is the list already loaded
+    // by the gallery, so it adds no file system scan.
+    private static Collection<?> indexedMedia(Object folder) throws ReflectiveOperationException {
+        Field listField = mediaFilesField;
+        if (listField == null) {
+            listField = folder.getClass().getDeclaredField(MEDIA_FILES);
+            listField.setAccessible(true);
+            mediaFilesField = listField;
         }
+        Object list = listField.get(folder);
+        return list instanceof Collection ? (Collection<?>) list : null;
+    }
+
+    // MediaFile.fileSize for one item, in bytes. This is the indexed media size, not the
+    // physical size of the folder on disk.
+    private static long fileSize(Object media) throws ReflectiveOperationException {
+        Field sizeField = fileSizeField;
+        if (sizeField == null) {
+            sizeField = media.getClass().getDeclaredField(FILE_SIZE);
+            sizeField.setAccessible(true);
+            fileSizeField = sizeField;
+        }
+        return sizeField.getLong(media);
     }
 
     public static boolean matches(Set<String> rules, String path) {
